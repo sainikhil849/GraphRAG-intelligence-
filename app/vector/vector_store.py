@@ -13,7 +13,7 @@ CHROMA_PATH = os.getenv("CHROMA_PERSIST_DIR", "data/chroma_db")
 COLLECTION_NAME = os.getenv("CHROMA_COLLECTION_NAME", "reddit_posts")
 
 
-def ensure_embedding_model(model_name: str) -> None:
+def ensure_embedding_model(model_name: str) -> bool:
     try:
         response = requests.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=10)
         response.raise_for_status()
@@ -21,34 +21,43 @@ def ensure_embedding_model(model_name: str) -> None:
         available = {model.get("name") for model in models if model.get("name")}
         normalized_names = {model_name, f"{model_name}:latest"}
         if available.intersection(normalized_names):
-            return
+            return True
         print(f"Pulling missing Ollama embedding model: {model_name}")
         pull_response = requests.post(f"{OLLAMA_BASE_URL}/api/pull", json={"name": model_name}, timeout=600)
         pull_response.raise_for_status()
+        return True
     except Exception as exc:
-        raise RuntimeError(f"Unable to verify or pull Ollama embedding model {model_name}: {exc}") from exc
+        print(f"Unable to verify or pull Ollama embedding model {model_name}: {exc}")
+        return False
 
 
 def get_collection():
     os.makedirs(CHROMA_PATH, exist_ok=True)
-    ensure_embedding_model(OLLAMA_EMBED_MODEL)
-    client = chromadb.PersistentClient(path=CHROMA_PATH)
-    ef = embedding_functions.OllamaEmbeddingFunction(
-        url=f"{OLLAMA_BASE_URL}/api/embeddings",
-        model_name=OLLAMA_EMBED_MODEL,
-    )
-    return client.get_or_create_collection(
-        name=COLLECTION_NAME,
-        embedding_function=ef,
-        metadata={"hnsw:space": "cosine"},
-    )
+    if not ensure_embedding_model(OLLAMA_EMBED_MODEL):
+        print("Ollama embedding model unavailable. Returning None collection.")
+        return None
+
+    try:
+        client = chromadb.PersistentClient(path=CHROMA_PATH)
+        ef = embedding_functions.OllamaEmbeddingFunction(
+            url=f"{OLLAMA_BASE_URL}/api/embeddings",
+            model_name=OLLAMA_EMBED_MODEL,
+        )
+        return client.get_or_create_collection(
+            name=COLLECTION_NAME,
+            embedding_function=ef,
+            metadata={"hnsw:space": "cosine"},
+        )
+    except Exception as exc:
+        print(f"Unable to initialize Chroma collection: {exc}")
+        return None
 
 
 def build_vector_index(enriched_data: list[dict]):
-    try:
-        collection = get_collection()
-    except Exception as exc:
-        raise RuntimeError(f"Vector index setup failed: {exc}") from exc
+    collection = get_collection()
+    if collection is None:
+        print("Vector index unavailable: Ollama offline. Skipping vector indexing.")
+        return
 
     documents = []
     metadatas = []
