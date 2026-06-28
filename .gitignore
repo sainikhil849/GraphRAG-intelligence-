@@ -1,0 +1,12 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+*.sqlite3
+*.db
+*.pkl
+data/chroma_db/
+data/enriched_data.json
+data/knowledge_graph.pkl
+*.log

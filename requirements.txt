@@ -1,0 +1,15 @@
+praw
+chromadb
+networkx
+sentence-transformers
+fastapi
+uvicorn
+streamlit
+pandas
+numpy
+python-dotenv
+rank-bm25
+ollama
+requests
+beautifulsoup4
+firecrawl-py
